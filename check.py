@@ -1,14 +1,15 @@
 """Point d'entrée du relevé des listes de passeports à retirer."""
 import json
 import sys
+from datetime import datetime, timezone
 
 from releve import config
-from releve.bilan import bilan_releve, controler_lecture, purger, verifier_service
+from releve.bilan import bilan_panne, bilan_releve, controler_lecture, duree_lisible, purger, verifier_service
 from releve.diffusion import alerter_suivis, diffuser
 from releve.lecture import indexer
 from releve.publication import grouper_par_jour, publication_precedente
 from releve.reseau import alerter_admin, telegram, worker
-from releve.site import ecrire_base, fetch_annonces, lire_base, publier_base
+from releve.site import ecrire_base, est_site_injoignable, fetch_annonces, lire_base, publier_base
 
 
 def relever(dry=False):
@@ -16,7 +17,14 @@ def relever(dry=False):
     base = lire_base()
     premiere_fois = not base["annonces"]
     connues = {a["image"] for a in base["annonces"]}
-    nouvelles = [a for a in reversed(fetch_annonces()) if a["image"] not in connues]
+    try:
+        en_ligne = fetch_annonces()
+    except Exception as exc:
+        if dry or not est_site_injoignable(exc):
+            raise
+        return signaler_panne(base, exc)
+    nouvelles = [a for a in reversed(en_ligne) if a["image"] not in connues]
+    fin_de_panne = base.pop("panne_site", None)
 
     if dry:
         for a in nouvelles:
@@ -58,8 +66,27 @@ def relever(dry=False):
         print("Rien de nouveau")
     publier_base(base)
     purger()
+    if fin_de_panne:
+        ecrire_base(base)
     anomalies = verifier_service()
-    alerter_admin(bilan_releve(base, [f for f, _ in elements], anomalies), silencieux=not anomalies)
+    bilan = bilan_releve(base, [f for f, _ in elements], anomalies)
+    if fin_de_panne:
+        duree = (datetime.now(timezone.utc) - datetime.fromisoformat(fin_de_panne)).total_seconds()
+        bilan = f"Le site de l'Ambassade répond de nouveau, après {duree_lisible(duree)} de panne.\n\n" + bilan
+    alerter_admin(bilan, silencieux=not anomalies)
+
+
+def signaler_panne(base, exc):
+    """Note le début d'une panne du site et prévient l'administrateur, sans sonnerie le premier jour."""
+    maintenant = datetime.now(timezone.utc)
+    depuis = base.setdefault("panne_site", maintenant.isoformat(timespec="seconds"))
+    ecrire_base(base)
+    duree = (maintenant - datetime.fromisoformat(depuis)).total_seconds()
+    cause = getattr(exc, "reason", exc)
+    print(f"Site injoignable depuis {duree_lisible(duree)} ({cause})", file=sys.stderr)
+    purger()
+    anomalies = verifier_service()
+    alerter_admin(bilan_panne(duree, cause, anomalies), silencieux=duree < 86400 and not anomalies)
 
 
 def configurer_bot():

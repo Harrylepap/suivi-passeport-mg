@@ -64,6 +64,26 @@ def verifier_service():
     return anomalies
 
 
+def duree_lisible(secondes):
+    """Exprime une durée en heures sous un jour, en jours au-delà."""
+    heures = int(secondes // 3600)
+    if heures < 24:
+        return "moins d'une heure" if heures == 0 else f"{heures} h"
+    jours = heures // 24
+    return f"{jours} jour" + ("s" if jours > 1 else "")
+
+
+def bilan_panne(duree_secondes, cause, anomalies=()):
+    """Résume un relevé interrompu parce que le site de l'Ambassade ne répond pas."""
+    texte = (
+        "Site de l'Ambassade injoignable, nouvel essai au prochain relevé.\n"
+        f"Injoignable depuis {duree_lisible(duree_secondes)} ({cause})."
+    )
+    if anomalies:
+        return texte + "\n\n⚠️ Bot en difficulté :\n" + "\n".join(f"• {a}" for a in anomalies)
+    return texte + "\n\nLe bot continue de répondre à partir des listes déjà relevées."
+
+
 def bilan_releve(base, nouvelles, anomalies=()):
     """Résume un relevé pour l'administrateur : affiches, puis état du bot."""
     if nouvelles:

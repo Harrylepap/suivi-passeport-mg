@@ -9,6 +9,9 @@ from behave import given, then, when
 
 from tests.outils.simulateurs import RACINE, SECRETS
 
+ADMIN = "900000"
+SITE_ABSENT = "http://127.0.0.1:1/index.php/annonce/liste_quittance"
+
 
 def envoyer(context, texte):
     """Envoie un message au Worker, comme le fait Telegram."""
@@ -45,7 +48,7 @@ def lancer_releve(context):
     """Lance le vrai relevé, configuré vers le site, Telegram et le Worker simulés."""
     env = {
         **os.environ,
-        "SITE_ANNONCES_URL": context.site.adresse_annonces,
+        "SITE_ANNONCES_URL": SITE_ABSENT if context.site_injoignable else context.site.adresse_annonces,
         "TELEGRAM_API_URL": context.telegram.url,
         "WORKER_URL": context.worker.url,
         "ANNONCES_JSON": str(context.base),
@@ -53,7 +56,8 @@ def lancer_releve(context):
         "ADMIN_SECRET": SECRETS["ADMIN_SECRET"],
         "PYTHONIOENCODING": "utf-8",
     }
-    env.pop("TELEGRAM_CHAT_ID", None)
+    env["TELEGRAM_CHAT_ID"] = ADMIN
+    context.vus_admin = len(context.telegram.messages(ADMIN))
     resultat = subprocess.run([sys.executable, str(RACINE / "check.py")], env=env, capture_output=True, text=True, timeout=600)
     assert resultat.returncode == 0, resultat.stdout + resultat.stderr
 
@@ -134,3 +138,33 @@ def recoit_alerte(context, alerte):
 def ne_recoit_rien(context):
     recus = context.telegram.messages(context.chat)[context.vus:]
     assert recus == [], [texte(m) for m in recus]
+
+
+@given("le site de l'Ambassade est injoignable")
+def site_injoignable(context):
+    context.site_injoignable = True
+
+
+@when("le site de l'Ambassade répond de nouveau")
+def site_de_retour(context):
+    context.site_injoignable = False
+
+
+def bilan_admin(context):
+    """Renvoie le bilan reçu par l'administrateur lors du dernier relevé."""
+    recus = context.telegram.attendre(ADMIN, context.vus_admin + 1)[context.vus_admin:]
+    return recus[-1]
+
+
+@then("l'administrateur est prévenu sans sonnerie que le site est injoignable")
+def admin_prevenu_panne(context):
+    bilan = bilan_admin(context)
+    assert "Site de l'Ambassade injoignable" in texte(bilan), texte(bilan)
+    assert bilan.get("disable_notification") == "true", bilan
+
+
+@then("l'administrateur apprend que le site répond de nouveau")
+def admin_prevenu_retour(context):
+    bilan = bilan_admin(context)
+    assert "répond de nouveau" in texte(bilan), texte(bilan)
+    assert "Relevé terminé" in texte(bilan), texte(bilan)

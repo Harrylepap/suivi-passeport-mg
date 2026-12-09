@@ -2,10 +2,23 @@
 import html
 import json
 import re
+import socket
+import urllib.error
 import urllib.parse
 
 from releve import config
-from releve.reseau import http, worker
+from releve.reseau import ErreurHttp, http, worker
+
+CODES_INDISPONIBLE = {502, 503, 504, 521, 522, 523, 524}
+
+
+def est_site_injoignable(exc):
+    """Vrai si l'erreur signifie que le site ne répond pas : nom introuvable, connexion refusée ou expirée, serveur indisponible."""
+    if isinstance(exc, ErreurHttp):
+        return exc.code in CODES_INDISPONIBLE
+    if isinstance(exc, urllib.error.URLError):
+        exc = exc.reason
+    return isinstance(exc, (socket.gaierror, TimeoutError, ConnectionError))
 
 
 def fetch_annonces():
