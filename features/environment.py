@@ -16,6 +16,7 @@ def before_all(context):
     context.site = SiteSimule()
     context.telegram = TelegramSimule()
     context.worker = WorkerLocal(context.telegram.url)
+    context.telegram.webhook_url = context.worker.url + "/webhook"
 
 
 def after_all(context):
@@ -30,6 +31,7 @@ def before_scenario(context, scenario):
     context.chat = next(_conversations)
     context.vus = 0
     context.site.titres = []
+    context.site_injoignable = False
 
 
 def after_scenario(context, scenario):

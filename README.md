@@ -45,7 +45,7 @@ Service bénévole, indépendant de l'Ambassade. Les [listes officielles](https:
 | Numéros aberrants après lecture | de 232 à 1, grâce au prétraitement et au vote |
 | Appels au site de l'Ambassade | 2 par jour, plus 2 téléchargements au plus par nouvelle affiche |
 | Disponibilité du bot | 24 h sur 24, réponse immédiate |
-| Tests automatisés | 64 sur quatre niveaux, de la règle de gestion au parcours complet en Gherkin |
+| Tests automatisés | 71 sur quatre niveaux, de la règle de gestion au parcours complet en Gherkin |
 | Coût d'exploitation | 0 € |
 
 ## Architecture
@@ -125,10 +125,10 @@ La stratégie suit celle de mon [engineering playbook](https://github.com/Harryl
 
 | Niveau | La question | Ce qu'il touche | Tests |
 |---|---|---|---|
-| Unitaire `*Test` | Cette règle de gestion est-elle juste ? | Une fonction, sans réseau ni base | 31 |
-| Intégration `*IT` | Ce composant parle-t-il correctement à ses dépendances ? | Tesseract réel, site simulé, base D1 locale | 9 |
+| Unitaire `*Test` | Cette règle de gestion est-elle juste ? | Une fonction, sans réseau ni base | 35 |
+| Intégration `*IT` | Ce composant parle-t-il correctement à ses dépendances ? | Tesseract réel, site simulé, base D1 locale | 11 |
 | API `*ApiScenario` | Le contrat tient-il, vu de l'extérieur ? | Le Worker démarré, appelé comme Telegram l'appelle | 19 |
-| Bout en bout | Le parcours utilisateur fonctionne-t-il ? | Relevé, lecture des affiches et Worker réels | 5 scénarios Gherkin |
+| Bout en bout | Le parcours utilisateur fonctionne-t-il ? | Relevé, lecture des affiches et Worker réels | 6 scénarios Gherkin |
 
 Trois règles, sans exception :
 
@@ -175,6 +175,7 @@ Unitaires ──┬── Intégration ──┐
 | Release | Créée sur `main` seulement si les quatre niveaux réussissent, avec ses notes de version |
 | Déploiement | Migrations D1 appliquées, puis Worker publié et étiqueté du numéro de release |
 | Alertes | Message Telegram à l'administrateur si un relevé, un déploiement ou une sauvegarde échoue, ou si une affiche est lue de façon suspecte |
+| Panne du site source | Un site de l'Ambassade injoignable n'est pas une erreur du service : message discret le premier jour, sonore au-delà, puis avis de retour. Toute autre erreur fait toujours échouer le relevé |
 | Bilan | À chaque relevé, un message à l'administrateur : nouvelles affiches, état du Worker et du webhook Telegram. Son absence signale un relevé qui n'a pas tourné |
 | Observabilité | Journaux JSON du Worker, consultables dans Cloudflare |
 | Dépendances | Versions figées : `requirements.txt`, `requirements-dev.txt`, `package-lock.json`, actions et image d'exécution |

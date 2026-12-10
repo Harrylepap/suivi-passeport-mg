@@ -107,6 +107,7 @@ class TelegramSimule:
     def __init__(self):
         self.appels = []
         self.verrou = threading.Lock()
+        self.webhook_url = ""
         telegram = self
 
         class Gestionnaire(BaseHTTPRequestHandler):
@@ -127,6 +128,8 @@ class TelegramSimule:
                     resultat["photo"] = [{"file_id": f"photo-{numero}"}]
                 if methode == "getUpdates":
                     resultat = []
+                if methode == "getWebhookInfo":
+                    resultat = {"url": telegram.webhook_url, "pending_update_count": 0}
                 reponse = json.dumps({"ok": True, "result": resultat}).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")

@@ -1,7 +1,12 @@
 """Tests unitaires : règles de gestion du relevé, sans réseau ni fichier."""
 import unittest
 
-from releve import bilan, config, publication
+import socket
+import ssl
+import urllib.error
+
+from releve import bilan, config, publication, site
+from releve.reseau import ErreurHttp
 
 
 def fiche(numero, horodatage, nb=25):
@@ -146,6 +151,48 @@ class EtatDuWebhookTest(unittest.TestCase):
         ancienne = self.anomalies(last_error_date=self.MAINTENANT - 3 * 86400, last_error_message="Bad Gateway")
         self.assertEqual(recente, ["erreur récente de Telegram : Bad Gateway"])
         self.assertEqual(ancienne, [])
+
+
+class PanneDuSiteTest(unittest.TestCase):
+    """Seule l'absence de réponse du site est traitée comme une panne ; le reste reste une erreur."""
+
+    def test_pannes_reconnues(self):
+        pannes = [
+            urllib.error.URLError(socket.gaierror(-3, "Temporary failure in name resolution")),
+            urllib.error.URLError(ConnectionRefusedError(111, "Connection refused")),
+            urllib.error.URLError(TimeoutError("timed out")),
+            TimeoutError("timed out"),
+            ErreurHttp(503, "Service Unavailable"),
+            ErreurHttp(522, "Connection timed out"),
+        ]
+        for exc in pannes:
+            with self.subTest(exc=exc):
+                self.assertTrue(site.est_site_injoignable(exc))
+
+    def test_autres_erreurs_remontees(self):
+        erreurs = [
+            ErreurHttp(404, "Not Found"),
+            ErreurHttp(500, "Internal Server Error"),
+            urllib.error.URLError(ssl.SSLError("certificate verify failed")),
+            RuntimeError("JSON introuvable dans la réponse"),
+            ValueError("format inattendu"),
+        ]
+        for exc in erreurs:
+            with self.subTest(exc=exc):
+                self.assertFalse(site.est_site_injoignable(exc))
+
+    def test_duree_lisible(self):
+        self.assertEqual(bilan.duree_lisible(600), "moins d'une heure")
+        self.assertEqual(bilan.duree_lisible(9 * 3600), "9 h")
+        self.assertEqual(bilan.duree_lisible(30 * 3600), "1 jour")
+        self.assertEqual(bilan.duree_lisible(3 * 86400), "3 jours")
+
+    def test_message_de_panne(self):
+        texte = bilan.bilan_panne(9 * 3600, "nom introuvable")
+        self.assertIn("Site de l'Ambassade injoignable, nouvel essai au prochain relevé.", texte)
+        self.assertIn("Injoignable depuis 9 h (nom introuvable).", texte)
+        self.assertNotIn("Bot en difficulté", texte)
+        self.assertIn("⚠️ Bot en difficulté", bilan.bilan_panne(60, "x", ["le Worker ne répond pas"]))
 
 
 if __name__ == "__main__":

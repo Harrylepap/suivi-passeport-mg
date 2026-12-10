@@ -45,5 +45,26 @@ class ReleveDuSiteIT(unittest.TestCase):
             site.fetch_annonces()
 
 
+class SiteInjoignableIT(unittest.TestCase):
+    """Les vraies erreurs réseau d'un site absent sont reconnues comme une panne."""
+
+    def lire(self, adresse):
+        ancienne = config.ENDPOINT
+        config.ENDPOINT = adresse
+        try:
+            site.fetch_annonces()
+        except Exception as exc:
+            return exc
+        finally:
+            config.ENDPOINT = ancienne
+        self.fail("le relevé aurait dû échouer")
+
+    def test_nom_introuvable(self):
+        self.assertTrue(site.est_site_injoignable(self.lire("http://site-absent.invalid/annonce")))
+
+    def test_connexion_refusee(self):
+        self.assertTrue(site.est_site_injoignable(self.lire("http://127.0.0.1:1/annonce")))
+
+
 if __name__ == "__main__":
     unittest.main()
